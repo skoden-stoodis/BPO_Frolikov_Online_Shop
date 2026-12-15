@@ -1,0 +1,4 @@
+[run]
+source = app
+concurrency = greenlet,thread
+relative_files = True
