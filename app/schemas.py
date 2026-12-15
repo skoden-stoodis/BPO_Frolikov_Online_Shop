@@ -94,8 +94,8 @@ class CategoryRead(CategoryBase):
 class ProductBase(BaseModel):
     name: str
     description: str = ""
-    price: Decimal
-    stock_quantity: int = 0
+    price: Decimal = Field(gt=0)
+    stock_quantity: int = Field(default=0, ge=0)
     category_id: Optional[int] = None
     is_active: bool = True
 
@@ -107,8 +107,8 @@ class ProductCreate(ProductBase):
 class ProductUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
-    price: Optional[Decimal] = None
-    stock_quantity: Optional[int] = None
+    price: Optional[Decimal] = Field(default=None, gt=0)
+    stock_quantity: Optional[int] = Field(default=None, ge=0)
     category_id: Optional[int] = None
     is_active: Optional[bool] = None
 
