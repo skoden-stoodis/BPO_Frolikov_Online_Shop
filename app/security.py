@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -18,7 +19,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def _create_token(subject: str, expires_delta: timedelta, token_type: str) -> str:
     now = datetime.now(timezone.utc)
-    payload = {"sub": subject, "type": token_type, "iat": now, "exp": now + expires_delta}
+    payload = {
+        "sub": subject,
+        "type": token_type,
+        "iat": now,
+        "exp": now + expires_delta,
+        "jti": str(uuid4())
+    }
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
