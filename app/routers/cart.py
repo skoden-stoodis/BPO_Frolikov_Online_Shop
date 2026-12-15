@@ -36,17 +36,31 @@ async def add_item(
     product = await db.get(Product, payload.product_id)
     if product is None or not product.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
-    if product.stock_quantity < payload.quantity:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not enough stock")
 
     cart = await _get_or_create_cart(current_user, db)
     existing_item = await db.scalar(
-        select(CartItem).where(CartItem.cart_id == cart.id, CartItem.product_id == payload.product_id)
+        select(CartItem).where(
+            CartItem.cart_id == cart.id,
+            CartItem.product_id == payload.product_id
+        )
     )
+
+    current_quantity = existing_item.quantity if existing_item else 0
+
+    if product.stock_quantity < current_quantity + payload.quantity:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Not enough stock"
+        )
+
     if existing_item:
         existing_item.quantity += payload.quantity
     else:
-        db.add(CartItem(cart_id=cart.id, product_id=payload.product_id, quantity=payload.quantity))
+        db.add(CartItem(
+            cart_id=cart.id,
+            product_id=payload.product_id,
+            quantity=payload.quantity
+        ))
 
     await db.commit()
     await db.refresh(cart, attribute_names=["items"])
