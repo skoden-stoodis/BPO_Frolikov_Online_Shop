@@ -12,6 +12,15 @@ from app.schemas import OrderCreate, OrderRead, OrderStatusUpdate
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
+async def _restore_order_stock(order: Order, db: AsyncSession):
+    await db.refresh(order, attribute_names=["items"])
+
+    for item in order.items:
+        product = await db.get(Product, item.product_id)
+        if product:
+            product.stock_quantity += item.quantity
+
+
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
 async def checkout(
     payload: OrderCreate,
@@ -88,33 +97,60 @@ async def get_order(order_id: int, current_user: User = Depends(get_current_user
     return order
 
 
+
 @router.patch("/{order_id}/cancel", response_model=OrderRead)
-async def cancel_order(order_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def cancel_order(
+    order_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     order = await db.get(Order, order_id)
     if order is None or order.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    if order.status != OrderStatus.pending:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only pending orders can be cancelled")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found"
+        )
 
-    await db.refresh(order, attribute_names=["items"])
+    if order.status != OrderStatus.pending:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only pending orders can be cancelled"
+        )
+
+    await _restore_order_stock(order, db)
     order.status = OrderStatus.cancelled
-    for item in order.items:
-        product = await db.get(Product, item.product_id)
-        if product:
-            product.stock_quantity += item.quantity
 
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
     return order
+
 
 
 @router.patch("/{order_id}/status", response_model=OrderRead, dependencies=[Depends(require_admin)])
-async def update_order_status(order_id: int, payload: OrderStatusUpdate, db: AsyncSession = Depends(get_db)):
+async def update_order_status(
+    order_id: int,
+    payload: OrderStatusUpdate,
+    db: AsyncSession = Depends(get_db)
+):
     order = await db.get(Order, order_id)
     if order is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found"
+        )
+
+    if order.status == OrderStatus.cancelled and payload.status != OrderStatus.cancelled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cancelled orders cannot be reactivated"
+        )
+
+    if payload.status == OrderStatus.cancelled and order.status != OrderStatus.cancelled:
+        await _restore_order_stock(order, db)
 
     order.status = payload.status
+
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
     return order
+
