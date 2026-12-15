@@ -29,6 +29,16 @@ async def create_address(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if payload.is_default:
+        result = await db.scalars(
+            select(Address).where(
+                Address.user_id == current_user.id,
+                Address.is_default.is_(True)
+            )
+        )
+        for existing in result.all():
+            existing.is_default = False
+
     address = Address(user_id=current_user.id, **payload.model_dump())
     db.add(address)
     await db.commit()
@@ -44,6 +54,18 @@ async def update_address(
     db: AsyncSession = Depends(get_db),
 ):
     address = await _get_own_address(address_id, current_user, db)
+
+    if payload.is_default is True:
+        result = await db.scalars(
+            select(Address).where(
+                Address.user_id == current_user.id,
+                Address.is_default.is_(True),
+                Address.id != address.id
+            )
+        )
+        for existing in result.all():
+            existing.is_default = False
+
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(address, field, value)
     await db.commit()
