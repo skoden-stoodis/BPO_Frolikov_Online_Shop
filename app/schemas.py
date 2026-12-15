@@ -182,7 +182,7 @@ class ReviewRead(BaseModel):
 
 
 class CouponCreate(BaseModel):
-    code: str
+    code: str = Field(min_length=1, max_length=50)
     discount_percent: int = Field(gt=0, le=100)
     valid_until: datetime
 
